@@ -12,10 +12,26 @@ jobs:
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --config Release --parallel
       - if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent build/SpeakerSim_artefacts/Release/Standalone/SpeakerSim.app SpeakerSim-mac.zip
+        run: |
+          A=build/SpeakerSim_artefacts/Release
+          codesign --force --deep -s - $A/AU/SpeakerSim.component
+          codesign --force --deep -s - $A/VST3/SpeakerSim.vst3
+          codesign --force --deep -s - $A/Standalone/SpeakerSim.app
+          ditto -c -k --keepParent $A/Standalone/SpeakerSim.app SpeakerSim-mac.zip
+          ditto -c -k --keepParent $A/AU/SpeakerSim.component SpeakerSim-AU.zip
+          ditto -c -k --keepParent $A/VST3/SpeakerSim.vst3 SpeakerSim-VST3-mac.zip
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
         with:
-          name: SpeakerSim-${{ runner.os }}
+          name: SpeakerSim-macOS
           path: |
             SpeakerSim-mac.zip
+            SpeakerSim-AU.zip
+            SpeakerSim-VST3-mac.zip
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: SpeakerSim-Windows
+          path: |
             build/SpeakerSim_artefacts/Release/Standalone/SpeakerSim.exe
+            build/SpeakerSim_artefacts/Release/VST3/SpeakerSim.vst3
