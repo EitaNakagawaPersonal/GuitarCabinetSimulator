@@ -35,3 +35,29 @@ jobs:
           path: |
             build/SpeakerSim_artefacts/Release/Standalone/SpeakerSim.exe
             build/SpeakerSim_artefacts/Release/VST3/SpeakerSim.vst3
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Collect files
+        run: |
+          mkdir rel
+          cp dist/SpeakerSim-macOS/*.zip rel/
+          (cd dist/SpeakerSim-Windows && zip -r ../../rel/SpeakerSim-Windows.zip .)
+          ls -l rel
+      - name: Publish release "latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes --repo "${{ github.repository }}" || true
+          gh release create latest rel/*.zip --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Latest build" \
+            --notes "Automatic build of ${{ github.sha }}. macOS: SpeakerSim-AU.zip (Logic), SpeakerSim-VST3-mac.zip, SpeakerSim-mac.zip (Standalone). Windows: SpeakerSim-Windows.zip (exe + VST3)."
