@@ -17,6 +17,9 @@ static APVTS::ParameterLayout makeLayout()
     add("highCut", "High Cut", 2000.0f, 10000.0f, 6500.0f);
     add("room", "Room", 0.0f, 1.0f, 0.15f);
     add("level", "Level", -24.0f, 12.0f, 0.0f);
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID{"input", 1}, "Input",
+        juce::StringArray{"Left (mono)", "Stereo", "Right (mono)"}, 0));
     return layout;
 }
 
@@ -37,14 +40,27 @@ public:
     }
     void releaseResources() override {}
 
+    // Output is always stereo; input may be mono or stereo (e.g. a mono Logic track).
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override
+    {
+        const auto in = layouts.getMainInputChannelSet();
+        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
+            && (in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono());
+    }
+
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
     {
         juce::ScopedNoDenormals noDenormals;
         if (buffer.getNumChannels() < 2) return;
-        // guitar is expected on input 1
-        buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
-
         auto get = [this](const char* id) { return params.getRawParameterValue(id)->load(); };
+
+        // Input mode: 0 = left only (default), 1 = true stereo, 2 = right only.
+        // A mono input bus always behaves like "left".
+        const int mode = (int) get("input");
+        if (getTotalNumInputChannels() < 2 || mode == 0)
+            buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
+        else if (mode == 2)
+            buffer.copyFrom(0, 0, buffer, 1, 0, buffer.getNumSamples());
 
         const float gain = 1.0f + get("drive") * 8.0f;
         const float norm = 1.0f / std::tanh(gain * 0.5f) * 0.5f;
@@ -195,6 +211,9 @@ public:
         }
         addAndMakeVisible(loadButton);
         addAndMakeVisible(irLabel);
+        addAndMakeVisible(inputBox);
+        inputBox.addItemList(juce::StringArray{"Left (mono)", "Stereo", "Right (mono)"}, 1);
+        inputAttachment = std::make_unique<APVTS::ComboBoxAttachment>(p.params, "input", inputBox);
         irLabel.setText(p.irName(), juce::dontSendNotification);
         loadButton.onClick = [this]
         {
@@ -214,6 +233,7 @@ public:
         auto area = getLocalBounds().reduced(16);
         auto top = area.removeFromTop(28);
         loadButton.setBounds(top.removeFromLeft(100));
+        inputBox.setBounds(top.removeFromRight(130));
         irLabel.setBounds(top.withTrimmedLeft(10));
         auto bottom = area.removeFromBottom(130);
         view.setBounds(area.reduced(0, 12));
@@ -232,6 +252,8 @@ private:
     juce::Slider knobs[5];
     juce::Label labels[5], irLabel;
     std::unique_ptr<APVTS::SliderAttachment> attachments[5];
+    juce::ComboBox inputBox;
+    std::unique_ptr<APVTS::ComboBoxAttachment> inputAttachment;
     juce::TextButton loadButton{"Load IR"};
     std::unique_ptr<juce::FileChooser> chooser;
 };
